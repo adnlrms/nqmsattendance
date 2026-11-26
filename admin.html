@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#0e2a5e">
+  <title>Admin · LRMS - NQMS Daily Attendance</title>
+  <link rel="icon" href="assets/logo-64.png" type="image/png">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="manifest" href="admin.webmanifest">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="NQMS Admin">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <script src="js/theme-boot.js"></script>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <header class="band">
+    <div class="band__inner">
+      <img class="band__logo" src="assets/mark.png" alt="" width="44" height="44">
+      <div>
+        <div class="band__name">LRMS - NQMS Daily Attendance</div>
+        <div class="band__org">Admin · SDO Agusan del Norte</div>
+      </div>
+      <span class="band__spacer"></span>
+      <nav class="topnav" id="topnav" aria-label="Admin sections" hidden>
+        <a href="#workshops" data-view="workshops">Workshops</a>
+        <a href="#calendar" data-view="calendar">Calendar &amp; history</a>
+        <a href="#analytics" data-view="analytics">Analytics</a>
+        <a href="#lrito" data-view="lrito" title="Liquidation Report Image Template Organizer">LRITO</a>
+      </nav>
+      <div class="theme-switch" role="group" aria-label="Appearance" id="theme-switch">
+        <button type="button" data-theme-set="auto" aria-pressed="true" title="Follow this device"><span class="sr-only">Auto</span></button>
+        <button type="button" data-theme-set="light" aria-pressed="false" title="Light"><span class="sr-only">Light</span></button>
+        <button type="button" data-theme-set="dark" aria-pressed="false" title="Dark"><span class="sr-only">Dark</span></button>
+      </div>
+      <button type="button" class="btn btn--sm btn--onband" id="install-btn" hidden>Install app</button>
+      <button type="button" class="btn btn--sm btn--onband" id="signout" hidden>Sign out</button>
+    </div>
+  </header>
+  <div class="demo-note" id="demo-note" hidden>Demo mode: data is saved only in this browser. Passcode: <strong>demo</strong>. Connect the Google Sheet to go live (admin guide, step 3).</div>
+
+  <main id="main">
+    <section class="login" id="login-view" hidden>
+      <form class="sheet" id="login-form" novalidate>
+        <img class="login__logo" src="assets/logo.png" alt="LRMS-NQMS Daily Attendance" width="140" height="140">
+        <h1>Admin sign in</h1>
+        <p class="muted">Enter the admin passcode for this attendance system.</p>
+        <div id="login-error"></div>
+        <div class="field">
+          <label for="passcode">Admin passcode</label>
+          <input type="password" id="passcode" autocomplete="current-password" required>
+        </div>
+        <button class="btn btn--primary btn--block" type="submit" id="login-btn">Sign in</button>
+      </form>
+    </section>
+
+    <div class="admin" id="admin-view" hidden>
+      <div class="admin-grid" id="view-workshops">
+        <aside>
+          <div class="panel__head">
+            <h2>Workshops</h2>
+            <button type="button" class="btn btn--sm btn--primary" id="new-ws">New workshop</button>
+          </div>
+          <ul class="ws-list" id="ws-list"></ul>
+        </aside>
+        <section id="detail" aria-live="polite"></section>
+      </div>
+      <section id="view-calendar" hidden></section>
+      <section id="view-analytics" hidden></section>
+      <section id="view-lrito" hidden aria-labelledby="lrito-title"></section>
+    </div>
+  </main>
+
+  <footer class="site-foot">
+    <div class="site-foot__inner">
+      <img class="site-foot__logo" src="assets/mark.png" alt="" width="48" height="48">
+      <div>
+        <p class="site-foot__app">LRMS - NQMS Daily Attendance</p>
+        <p class="site-foot__dev">Developed by ADN|LRMS Systems Development Team</p>
+        <p>Learning Resource Management Section · SDO Agusan del Norte</p>
+      </div>
+      <div class="site-foot__meta">
+        <span>Version 3.3 · © 2026</span>
+        <a href="privacy.html" data-t="privacyLink">Privacy notice</a>
+      </div>
+    </div>
+  </footer>
+
+  <dialog id="ws-dialog" aria-labelledby="ws-dialog-title">
+    <form method="dialog" id="ws-form" novalidate>
+      <div class="dlg__head"><h2 id="ws-dialog-title">New workshop</h2><button class="icon-btn" type="button" data-close aria-label="Close"></button></div>
+      <div class="dlg__body">
+        <div id="ws-error"></div>
+        <div class="field"><label for="ws-title">Activity title<span class="req" aria-hidden="true">*</span></label><input type="text" id="ws-title" maxlength="200" required></div>
+        <div class="field"><label for="ws-venue">Venue<span class="req" aria-hidden="true">*</span></label><input type="text" id="ws-venue" maxlength="200" required></div>
+        <div class="row row--2">
+          <div class="field"><label for="ws-focal">Focal person<span class="req" aria-hidden="true">*</span></label><input type="text" id="ws-focal" maxlength="120" autocomplete="name" required><span class="hint">Printed on the "Prepared by" line of the sheet.</span></div>
+          <div class="field"><label for="ws-office">Office<span class="req" aria-hidden="true">*</span></label><input type="text" id="ws-office" maxlength="120" list="offices" required></div>
+        </div>
+        <datalist id="offices">
+          <option value="Learning Resource Management Section (LRMS)">
+          <option value="Curriculum Implementation Division (CID)">
+          <option value="School Governance and Operations Division (SGOD)">
+          <option value="Office of the Schools Division Superintendent (OSDS)">
+        </datalist>
+        <div class="row row--2">
+          <div class="field"><label for="ws-start">First day<span class="req" aria-hidden="true">*</span></label><input type="date" id="ws-start" required></div>
+          <div class="field"><label for="ws-end">Last day<span class="req" aria-hidden="true">*</span></label><input type="date" id="ws-end" required></div>
+        </div>
+        <fieldset class="field windows">
+          <legend class="label">When the sign-in form is open (each workshop day)</legend>
+          <div class="windows__grid">
+            <span class="windows__name">Time in</span>
+            <div class="field"><label for="ws-inStart">From</label><input type="time" id="ws-inStart" value="06:00" required></div>
+            <div class="field"><label for="ws-inEnd">Until</label><input type="time" id="ws-inEnd" value="08:00" required></div>
+            <span class="windows__name">Time out</span>
+            <div class="field"><label for="ws-outStart">From</label><input type="time" id="ws-outStart" value="12:00" required></div>
+            <div class="field"><label for="ws-outEnd">Until</label><input type="time" id="ws-outEnd" value="13:00" required></div>
+          </div>
+          <span class="hint">Outside these times the link shows a "closed" message with the next opening time. Walk-ins you add here are not limited.</span>
+        </fieldset>
+        <fieldset class="field">
+          <legend class="label">Attendance sheet format<span class="req" aria-hidden="true">*</span></legend>
+          <div class="choice">
+            <label><input type="radio" name="ws-acc" value="false" checked> Without accommodation</label>
+            <label><input type="radio" name="ws-acc" value="true"> With accommodation</label>
+          </div>
+          <span class="hint">With accommodation adds check-in, check-out and room number, plus the Hotel In-charge signatory.</span>
+        </fieldset>
+        <fieldset class="field" id="ws-room-by">
+          <legend class="label">Room assignment (check-in, check-out, room number) is filled in by</legend>
+          <div class="choice">
+            <label><input type="radio" name="ws-roomBy" value="attendee" checked> Attendee, on the form</label>
+            <label><input type="radio" name="ws-roomBy" value="admin"> Admin, on the roster</label>
+          </div>
+        </fieldset>
+        <fieldset class="field">
+          <legend class="label">Travel Authority No. is filled in by</legend>
+          <div class="choice">
+            <label><input type="radio" name="ws-taBy" value="attendee" checked> Attendee, on the form</label>
+            <label><input type="radio" name="ws-taBy" value="admin"> Admin, on the roster</label>
+          </div>
+          <span class="hint">Choose Admin to keep these off the attendee form. You enter them once per person; they carry over to every day.</span>
+        </fieldset>
+        <fieldset class="field">
+          <legend class="label">Attendee form appearance</legend>
+          <div class="choice choice--3">
+            <label><input type="radio" name="ws-theme" value="auto" checked> Follow phone</label>
+            <label><input type="radio" name="ws-theme" value="light"> Light</label>
+            <label><input type="radio" name="ws-theme" value="dark"> Dark</label>
+          </div>
+        </fieldset>
+        <div class="field"><label for="ws-division">Default division</label><input type="text" id="ws-division" maxlength="80" value="Agusan del Norte"><span class="hint">Pre-filled on the form; attendees from other divisions can change it.</span></div>
+        <fieldset class="field">
+          <legend class="label">Sign-in</legend>
+          <div class="choice">
+            <label><input type="radio" name="ws-status" value="open" checked> Open</label>
+            <label><input type="radio" name="ws-status" value="closed"> Closed</label>
+          </div>
+        </fieldset>
+      </div>
+      <div class="dlg__foot">
+        <button type="button" class="btn" data-close>Cancel</button>
+        <button type="submit" class="btn btn--primary" id="ws-save">Save workshop</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="entry-dialog" aria-labelledby="entry-dialog-title">
+    <form method="dialog" id="entry-form" novalidate>
+      <div class="dlg__head"><h2 id="entry-dialog-title">Add attendee</h2><button class="icon-btn" type="button" data-close aria-label="Close"></button></div>
+      <div class="dlg__body">
+        <div id="entry-error"></div>
+        <p class="muted small" id="entry-day"></p>
+        <div class="row row--name">
+          <div class="field"><label for="e-lastName">Last name<span class="req" aria-hidden="true">*</span></label><input type="text" id="e-lastName" maxlength="60"></div>
+          <div class="field"><label for="e-firstName">First name<span class="req" aria-hidden="true">*</span></label><input type="text" id="e-firstName" maxlength="60"></div>
+          <div class="field field--mi"><label for="e-middleInitial">M.I.</label><input type="text" id="e-middleInitial" maxlength="3"></div>
+        </div>
+        <div class="row row--2">
+          <div class="field"><label for="e-sex">Sex<span class="req" aria-hidden="true">*</span></label><select id="e-sex"><option value="">Choose…</option><option>Female</option><option>Male</option></select></div>
+          <div class="field"><label for="e-division">Division<span class="req" aria-hidden="true">*</span></label><input type="text" id="e-division" maxlength="80"></div>
+        </div>
+        <div class="field"><label for="e-station">Station / School<span class="req" aria-hidden="true">*</span></label><input type="text" id="e-station" maxlength="120"></div>
+        <div class="row row--2">
+          <div class="field"><label for="e-contact">Contact number<span class="req" aria-hidden="true">*</span></label><input type="tel" id="e-contact" inputmode="numeric" maxlength="13"></div>
+          <div class="field"><label for="e-travelAuthority">Travel Authority No.</label><input type="text" id="e-travelAuthority" maxlength="40"></div>
+        </div>
+        <div class="row row--2">
+          <div class="field"><label for="e-timeIn">Time in</label><input type="time" id="e-timeIn"></div>
+          <div class="field"><label for="e-timeOut">Time out</label><input type="time" id="e-timeOut"></div>
+        </div>
+        <fieldset class="group" id="e-acc">
+          <legend>Accommodation</legend>
+          <div class="row row--2">
+            <div class="field"><label for="e-checkIn">Check-in date</label><input type="date" id="e-checkIn"></div>
+            <div class="field"><label for="e-checkOut">Check-out date</label><input type="date" id="e-checkOut"></div>
+          </div>
+          <div class="field"><label for="e-room">Room number</label><input type="text" id="e-room" maxlength="20"></div>
+        </fieldset>
+        <label class="check"><input type="checkbox" id="e-apply" checked><span class="small">Use this room assignment and TA No. for all of this person's days in the workshop</span></label>
+      </div>
+      <div class="dlg__foot">
+        <button type="button" class="btn" data-close>Cancel</button>
+        <button type="submit" class="btn btn--primary" id="entry-save">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="install-dialog" aria-labelledby="install-title">
+    <div class="dlg__head"><h2 id="install-title">Install on this iPhone or iPad</h2><button class="icon-btn" type="button" data-close aria-label="Close"></button></div>
+    <div class="dlg__body install-help">
+      <ol>
+        <li>Open this page in <strong>Safari</strong>.</li>
+        <li>Tap the <strong>Share</strong> button (the square with an arrow pointing up).</li>
+        <li>Choose <strong>Add to Home Screen</strong>, then <strong>Add</strong>.</li>
+      </ol>
+      <p class="muted">The NQMS Admin icon appears on your home screen and opens without the browser bars. Attendees don't need to install anything; they keep using the QR link.</p>
+    </div>
+    <div class="dlg__foot"><button type="button" class="btn btn--primary" data-close>OK</button></div>
+  </dialog>
+
+  <dialog id="lr-gen-dialog" aria-labelledby="lr-gen-title">
+    <form method="dialog" id="lr-gen-form" novalidate>
+      <div class="dlg__head"><h2 id="lr-gen-title">Auto-generate rows</h2><button class="icon-btn" type="button" data-close aria-label="Close"></button></div>
+      <div class="dlg__body">
+        <p id="lr-gen-days" class="muted"></p>
+        <div id="lr-gen-warn"></div>
+        <label class="check"><input type="checkbox" id="lr-gen-day0"><span>Include Day 0 (setup / pre-event day)</span></label>
+        <fieldset class="group" id="lr-gen-day0-meals" hidden>
+          <legend>Meals on Day 0</legend>
+          <div class="meal-grid" data-prefix="d0"></div>
+        </fieldset>
+        <fieldset class="group">
+          <legend>Meals on Day 1 onwards</legend>
+          <div class="meal-grid" data-prefix="reg"></div>
+        </fieldset>
+        <div id="lr-gen-error"></div>
+      </div>
+      <div class="dlg__foot">
+        <button type="button" class="btn" data-close>Cancel</button>
+        <button type="submit" class="btn btn--primary">Generate rows</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="lr-ins-dialog" aria-labelledby="lr-ins-title">
+    <form method="dialog" id="lr-ins-form" novalidate>
+      <div class="dlg__head"><h2 id="lr-ins-title">Insert a row</h2><button class="icon-btn" type="button" data-close aria-label="Close"></button></div>
+      <div class="dlg__body">
+        <p class="muted">The row goes in its place by day and meal.</p>
+        <div class="row row--2">
+          <div class="field"><label for="lr-ins-day">Day</label><select id="lr-ins-day"></select></div>
+          <div class="field"><label for="lr-ins-meal">Meal</label><select id="lr-ins-meal"></select></div>
+        </div>
+      </div>
+      <div class="dlg__foot">
+        <button type="button" class="btn" data-close>Cancel</button>
+        <button type="submit" class="btn btn--primary">Insert row</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="lr-progress" id="lr-progress" hidden role="status" aria-live="polite">
+    <div class="lr-progress__box">
+      <strong id="lr-progress-text">Preparing the PDF…</strong>
+      <progress id="lr-progress-bar" max="100" value="0"></progress>
+    </div>
+  </div>
+
+  <section class="poster" id="poster" aria-hidden="true"></section>
+
+  <script src="js/config.js"></script>
+  <script src="js/core.js"></script>
+  <script src="js/memory-store.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/api.js"></script>
+  <script src="vendor/qrcode.js"></script>
+  <script src="js/docx-fill.js"></script>
+  <script src="js/admin.js"></script>
+  <script src="js/admin-views.js"></script>
+  <script src="js/lrito.js"></script>
+  <script src="js/install.js"></script>
+</body>
+</html>

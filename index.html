@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#0e2a5e">
+  <title>LRMS - NQMS Daily Attendance · SDO Agusan del Norte</title>
+  <meta name="description" content="Sign the daily attendance for SDO Agusan del Norte workshops.">
+  <meta property="og:title" content="LRMS - NQMS Daily Attendance">
+  <meta property="og:description" content="Tap to time in or time out for today's workshop.">
+  <link rel="icon" href="assets/logo-64.png" type="image/png">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="preload" href="fonts/montserrat-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <script src="js/theme-boot.js"></script>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <header class="band">
+    <div class="band__inner">
+      <img class="band__logo" src="assets/mark.png" alt="" width="44" height="44">
+      <div>
+        <div class="band__name" data-t="product">LRMS - NQMS Daily Attendance</div>
+        <div class="band__org" data-t="org">SDO Agusan del Norte</div>
+      </div>
+      <span class="band__spacer"></span>
+      <div class="lang" role="group" aria-label="Language / Wika">
+        <button type="button" data-lang="en" aria-pressed="true">EN</button>
+        <button type="button" data-lang="fil" aria-pressed="false">FIL</button>
+      </div>
+    </div>
+  </header>
+  <div class="demo-note" id="demo-note" hidden></div>
+
+  <main class="page">
+    <div class="sheet" id="app" aria-live="polite">
+      <div class="skel skel--h"></div><div class="skel"></div><div class="skel"></div>
+      <p class="sr-only">Loading…</p>
+    </div>
+  </main>
+  <footer class="site-foot">
+    <div class="site-foot__inner">
+      <img class="site-foot__logo" src="assets/mark.png" alt="" width="48" height="48">
+      <div>
+        <p class="site-foot__app">LRMS - NQMS Daily Attendance</p>
+        <p class="site-foot__dev">Developed by ADN|LRMS Systems Development Team</p>
+        <p>Learning Resource Management Section · SDO Agusan del Norte</p>
+      </div>
+      <div class="site-foot__meta">
+        <span>Version 3.3 · © 2026</span>
+        <a href="privacy.html" data-t="privacyLink">Privacy notice</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="js/config.js"></script>
+  <script src="js/core.js"></script>
+  <script src="js/memory-store.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/api.js"></script>
+  <script src="locales/strings.js"></script>
+  <script src="js/form.js"></script>
+</body>
+</html>
