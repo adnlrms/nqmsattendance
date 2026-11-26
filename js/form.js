@@ -4,13 +4,12 @@
   var U = NQMSUtil, h = U.h;
   var STR = window.NQMS_STRINGS;
   var PROFILE_KEY = 'nqms.profile';
-  var LANG_KEY = 'nqms.lang';
-  var PERSON_FIELDS = ['lastName', 'firstName', 'middleInitial', 'sex', 'division', 'station', 'contact', 'travelAuthority'];
+  var PERSON_FIELDS = ['lastName', 'firstName', 'middleInitial', 'sex', 'division', 'station', 'contact'];
 
   var params = new URLSearchParams(location.search);
   var state = {
     id: params.get('w') || (NQMSApi.isDemo ? 'sample' : ''),
-    lang: U.store(LANG_KEY) || (/^(fil|tl)/i.test(navigator.language || '') ? 'fil' : 'en'),
+    lang: 'en',
     view: 'loading',
     workshop: null,
     me: null,
@@ -40,18 +39,22 @@
   function profileComplete(p) {
     return !!(p && p.lastName && p.firstName && p.sex && p.division && p.station && /^09\d{9}$/.test(p.contact || ''));
   }
+  function roomOnForm(w) { return !!(w && w.accommodation && w.roomBy !== 'admin'); }
+  function taOnForm(w) { return !!(w && w.taBy !== 'admin'); }
+  /** Answers that belong to one workshop (stay, TA) are kept per workshop on this phone. */
   function saveProfile() {
-    var d = state.draft, p = {};
+    var d = state.draft, p = {}, w = state.workshop;
     PERSON_FIELDS.forEach(function (f) { p[f] = d[f] || ''; });
     U.store(PROFILE_KEY, p);
-    if (state.workshop && state.workshop.accommodation && state.workshop.roomBy !== 'admin') U.store(accKey(), { checkIn: d.checkIn, checkOut: d.checkOut, room: d.room || '' });
+    var acc = {};
+    if (roomOnForm(w)) { acc.checkIn = d.checkIn; acc.checkOut = d.checkOut; acc.room = d.room || ''; }
+    if (taOnForm(w)) acc.ta = d.travelAuthority || '';
+    U.store(accKey(), acc);
   }
 
   /* ---------- static chrome ---------- */
   function applyChrome() {
-    document.documentElement.lang = state.lang === 'fil' ? 'fil' : 'en';
     U.$all('[data-t]').forEach(function (el) { el.textContent = t(el.getAttribute('data-t')); });
-    U.$all('[data-lang]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-lang') === state.lang)); });
     var note = U.$('#demo-note');
     if (NQMSApi.isDemo) { note.hidden = false; note.textContent = t('demo') + ' '; note.appendChild(h('a', { href: 'admin.html', text: 'Admin demo (passcode: demo)' })); }
     document.title = (state.workshop ? state.workshop.title + ' · ' : '') + t('pageTitle');
@@ -176,19 +179,23 @@
     );
   }
 
-  function sexField() {
-    var err = state.errors.sex;
-    function opt(val, key) {
+  /** Required two-choice question (radio buttons styled as big tap targets). */
+  function choiceField(name, legendKey, options, hintKey) {
+    var err = state.errors[name];
+    function opt(o) {
       return h('label', {},
-        h('input', { type: 'radio', name: 'sex', value: val, checked: state.draft.sex === val ? true : null, required: true,
-          onchange: function () { state.draft.sex = val; delete state.errors.sex; } }),
-        t(key));
+        h('input', { type: 'radio', name: name, value: o[0], checked: state.draft[name] === o[0] ? true : null, required: true,
+          'aria-invalid': err ? 'true' : null,
+          onchange: function () { state.draft[name] = o[0]; delete state.errors[name]; } }),
+        t(o[1]));
     }
-    return h('fieldset', { class: 'field', 'aria-describedby': err ? 'f-sex-err' : null },
-      h('legend', { class: 'label' }, t('sex'), h('span', { class: 'req', 'aria-hidden': 'true', text: '*' })),
-      h('div', { class: 'choice' }, opt('Female', 'female'), opt('Male', 'male')),
-      err ? h('span', { class: 'error', id: 'f-sex-err', text: errText(err) }) : null);
+    return h('fieldset', { class: 'field', 'aria-describedby': err ? 'f-' + name + '-err' : null },
+      h('legend', { class: 'label' }, t(legendKey), h('span', { class: 'req', 'aria-hidden': 'true', text: '*' })),
+      h('div', { class: 'choice' }, options.map(opt)),
+      hintKey ? h('span', { class: 'hint', text: t(hintKey) }) : null,
+      err ? h('span', { class: 'error', id: 'f-' + name + '-err', text: errText(err) }) : null);
   }
+  function sexField() { return choiceField('sex', 'sex', [['Female', 'female'], ['Male', 'male']]); }
 
   function viewForm() {
     var w = state.workshop;
@@ -208,7 +215,7 @@
       field('contact', { required: true, type: 'tel', inputmode: 'numeric', autocomplete: 'tel-national', hint: 'contactHint', maxlength: 13 })
     ));
     form.appendChild(field('station', { required: true, hint: 'stationHint', maxlength: 120 }));
-    if (w.taBy !== 'admin') form.appendChild(field('travelAuthority', { hint: 'travelAuthorityHint', maxlength: 40 }));
+    if (taOnForm(w)) form.appendChild(choiceField('travelAuthority', 'travelAuthority', [['Yes', 'yes'], ['No', 'no']], 'travelAuthorityHint'));
     if (w.accommodation && w.roomBy === 'admin') {
       form.appendChild(h('p', { class: 'notice notice--info small', text: t('roomByAdmin') }));
     } else if (w.accommodation) {
@@ -273,7 +280,13 @@
     var app = U.$('#app');
     app.textContent = '';
     if (state.view === 'loading') {
-      app.appendChild(h('div', { class: 'skel skel--h' })); app.appendChild(h('div', { class: 'skel' })); app.appendChild(h('div', { class: 'skel' }));
+      // Second visit onward: show the workshop name right away while the server checks the time window.
+      var seen = state.id ? U.store('nqms.ws.' + state.id) : null;
+      if (seen && seen.title) {
+        app.appendChild(h('div', { class: 'activity' }, h('div', { class: 'activity__label', text: t('activity') }),
+          h('h1', { text: seen.title }), h('p', { class: 'activity__venue', text: seen.venue || '' })));
+      } else app.appendChild(h('div', { class: 'skel skel--h' }));
+      app.appendChild(h('div', { class: 'skel' })); app.appendChild(h('div', { class: 'skel' }));
       app.appendChild(h('p', { class: 'sr-only', text: t('loading') }));
       return;
     }
@@ -321,20 +334,21 @@
       if (!res.ok) { state.workshop = null; block(res.error.code); render(); return; }
       var w = res.data;
       state.workshop = w;
+      U.store('nqms.ws.' + w.id, { title: w.title, venue: w.venue });
       U.applyTheme(w.theme, 'nqms.theme.form.' + w.id);
       state.me = w.me || null;
       if (!w.open) { block(w.reason); render(); return; }
       var draft = { division: w.defaultDivision || '' };
       if (p) PERSON_FIELDS.forEach(function (f) { if (p[f]) draft[f] = p[f]; });
-      var roomOnForm = w.accommodation && w.roomBy !== 'admin';
-      if (roomOnForm) {
-        var acc = U.store(accKey()) || {};
+      var acc = U.store(accKey()) || {};
+      if (roomOnForm(w)) {
         draft.checkIn = acc.checkIn || w.startDate;
         draft.checkOut = acc.checkOut || w.endDate;
         draft.room = acc.room || '';
       }
+      if (taOnForm(w) && acc.ta) draft.travelAuthority = acc.ta;
       state.draft = draft;
-      var ready = profileComplete(p) && (!roomOnForm || U.store(accKey()));
+      var ready = profileComplete(p) && (!roomOnForm(w) || !!acc.checkIn) && (!taOnForm(w) || !!acc.ta);
       state.consent = !!ready;
       state.view = ready ? 'returning' : 'form';
       render();
@@ -352,6 +366,7 @@
       if (!d.checkOut) e.checkOut = 'REQUIRED';
       if (d.checkIn && d.checkOut && d.checkOut < d.checkIn) e.checkOut = 'CHECKOUT_BEFORE_CHECKIN';
     }
+    if (taOnForm(state.workshop) && !d.travelAuthority) e.travelAuthority = 'REQUIRED';
     if (!state.consent) e.consent = 'CONSENT_REQUIRED';
     return e;
   }
@@ -371,7 +386,7 @@
     }
     state.busy = true; state.banner = ''; render();
     var person = {};
-    PERSON_FIELDS.concat(['checkIn', 'checkOut', 'room']).forEach(function (f) { person[f] = state.draft[f] || ''; });
+    PERSON_FIELDS.concat(['checkIn', 'checkOut', 'room', 'travelAuthority']).forEach(function (f) { person[f] = state.draft[f] || ''; });
     NQMSApi.call('submit', { workshopId: state.id, consent: true, person: person }).then(function (res) {
       state.busy = false;
       if (!res.ok) {
@@ -397,14 +412,6 @@
   }
 
   /* ---------- boot ---------- */
-  U.$all('[data-lang]').forEach(function (b) {
-    b.addEventListener('click', function () {
-      state.lang = b.getAttribute('data-lang'); U.store(LANG_KEY, state.lang);
-      if (state.view === 'blocked') block(state.blockCode);
-      if (state.banner) state.banner = '';
-      render();
-    });
-  });
   window.addEventListener('online', function () { if (state.banner) { state.banner = ''; render(); } });
   // While waiting for a sign-in window, check again every minute (and when the phone is woken up).
   function recheck() { if (state.view === 'blocked' && state.blockCode === 'OUTSIDE_WINDOW' && !document.hidden) load(); }

@@ -12,6 +12,8 @@ var NQMS = (function () {
     middleInitial: 3, station: 120, travelAuthority: 40, room: 20, focalPerson: 120, office: 120
   };
   var ROOM_FIELDS = ['checkIn', 'checkOut', 'room'];
+  // Workshop-wide values the admin enters once for everyone (field on the workshop → field on each attendee row).
+  var DEFAULT_FIELDS = { allCheckIn: 'checkIn', allCheckOut: 'checkOut', allRoom: 'room', allTA: 'travelAuthority' };
   var MAX_DAYS = 31;
   // Default sign-in windows (Manila time). Admin can change them per workshop.
   var DEFAULT_WINDOWS = { timeInStart: '06:00', timeInEnd: '08:00', timeOutStart: '12:00', timeOutEnd: '13:00' };
@@ -78,6 +80,14 @@ var NQMS = (function () {
     return norm(lastName) + '|' + norm(firstName);
   }
 
+  /** Travel Authority is a Yes/No answer. Older free-text entries (TA numbers) read as Yes. */
+  function yesNo(v) {
+    var s = String(v == null ? '' : v).trim();
+    if (!s) return '';
+    if (/^(no|n|false|wala|none|hindi)$/i.test(s)) return 'No';
+    return 'Yes';
+  }
+
   function toBool(v) {
     return v === true || v === 'true' || v === 'TRUE' || v === 1 || v === '1';
   }
@@ -105,6 +115,10 @@ var NQMS = (function () {
       timeInEnd: time(input.timeInEnd, 'timeInEnd') || DEFAULT_WINDOWS.timeInEnd,
       timeOutStart: time(input.timeOutStart, 'timeOutStart') || DEFAULT_WINDOWS.timeOutStart,
       timeOutEnd: time(input.timeOutEnd, 'timeOutEnd') || DEFAULT_WINDOWS.timeOutEnd,
+      allCheckIn: date(input.allCheckIn, 'allCheckIn', false),
+      allCheckOut: date(input.allCheckOut, 'allCheckOut', false),
+      allRoom: text(input.allRoom, 'room'),
+      allTA: yesNo(input.allTA),
       createdAt: existing ? existing.createdAt : '',
       updatedAt: ''
     };
@@ -113,6 +127,9 @@ var NQMS = (function () {
     if (w.timeOutEnd <= w.timeOutStart) fail('WINDOW_ORDER', 'timeOutEnd');
     if (w.timeOutStart < w.timeInEnd) fail('WINDOWS_OVERLAP', 'timeOutStart');
     if (workshopDates(w).length > MAX_DAYS) fail('TOO_MANY_DAYS', 'endDate');
+    if (w.allCheckIn && w.allCheckOut && w.allCheckOut < w.allCheckIn) fail('CHECKOUT_BEFORE_CHECKIN', 'allCheckOut');
+    if (!w.accommodation || w.roomBy !== 'admin') { w.allCheckIn = ''; w.allCheckOut = ''; w.allRoom = ''; }
+    if (w.taBy !== 'admin') w.allTA = '';
     return w;
   }
 
@@ -130,6 +147,14 @@ var NQMS = (function () {
     return out;
   }
 
+  /** The value the admin set for everyone, for each admin-owned row field. */
+  function workshopDefaults(w) {
+    var out = {};
+    var owned = adminOwned(w);
+    Object.keys(DEFAULT_FIELDS).forEach(function (k) { var f = DEFAULT_FIELDS[k]; if (owned.indexOf(f) >= 0) out[f] = w[k] || ''; });
+    return out;
+  }
+
   /** actor: 'attendee' (the public form) or 'admin'. Admin may leave stay dates blank to fill in later. */
   function cleanPerson(input, workshop, actor) {
     input = input || {};
@@ -141,9 +166,10 @@ var NQMS = (function () {
       division: text(input.division, 'division', { required: true }),
       station: text(input.station, 'station', { required: true }),
       contact: String(input.contact == null ? '' : input.contact).replace(/[\s-]/g, ''),
-      travelAuthority: text(input.travelAuthority, 'travelAuthority'),
+      travelAuthority: yesNo(input.travelAuthority),
       checkIn: '', checkOut: '', room: ''
     };
+    if (actor !== 'admin' && workshop.taBy !== 'admin' && !p.travelAuthority) fail('REQUIRED', 'travelAuthority');
     if (p.contact.indexOf('+639') === 0) p.contact = '0' + p.contact.slice(3);
     if (!p.contact) fail('REQUIRED', 'contact');
     if (!CONTACT_RE.test(p.contact)) fail('INVALID_CONTACT', 'contact');
@@ -243,10 +269,11 @@ var NQMS = (function () {
         owned.forEach(function (f) { delete p[f]; });
         var rec = env.store.findAttendance(w.id, now.date, key);
         if (!rec) {
-          // Carry admin-assigned room / TA over from this person's earlier days.
-          var prev = env.store.getAttendance(w.id, '').filter(function (r) { return r.nameKey === key; })
-            .sort(function (a, b) { return a.date < b.date ? 1 : -1; })[0];
-          owned.forEach(function (f) { p[f] = prev ? prev[f] || '' : ''; });
+          // Admin-provided room / TA: this person's earlier days first, else the value set for everyone.
+          var defs = workshopDefaults(w);
+          var prev = owned.length ? env.store.getAttendance(w.id, '').filter(function (r) { return r.nameKey === key; })
+            .sort(function (a, b) { return a.date < b.date ? 1 : -1; })[0] : null;
+          owned.forEach(function (f) { p[f] = (prev && prev[f]) || defs[f] || ''; });
           var isIn = info.window === 'in';
           rec = merge({ id: env.uuid(), workshopId: w.id, date: now.date, nameKey: key,
             timeIn: isIn ? now.time : '', timeOut: isIn ? '' : now.time, source: 'form', createdAt: now.stamp, updatedAt: now.stamp }, p);
@@ -273,6 +300,14 @@ var NQMS = (function () {
   var adminActions = {
     login: function () { return { ok: true }; },
 
+    /** One call for the admin page: all workshops plus the rows of one of them (saves round trips). */
+    bootstrap: function (req, env) {
+      var list = adminActions.listWorkshops(req, env);
+      var id = String(req.include || '');
+      var pick = list.filter(function (w) { return w.id === id; })[0] || list[0];
+      return { workshops: list, current: pick ? { workshop: pick, rows: env.store.getAttendance(pick.id, '') } : null };
+    },
+
     listWorkshops: function (req, env) {
       var all = env.store.getWorkshops();
       var counts = env.store.countAttendance();
@@ -293,7 +328,36 @@ var NQMS = (function () {
         if (!existing) { w.id = env.shortId(); w.createdAt = now.stamp; }
         w.updatedAt = now.stamp;
         env.store.putWorkshop(w);
-        return decorate(w, now.date);
+        // "Enter once, good for all": push changed workshop-wide values to attendee rows. Rows the admin set
+        // differently for one person keep their value unless overwriteAll is ticked.
+        var applied = 0;
+        if (existing) {
+          var defs = workshopDefaults(w), changed = [];
+          var overwrite = toBool(req.overwriteAll);
+          env.store.getAttendance(w.id, '').forEach(function (r) {
+            var touched = false;
+            Object.keys(DEFAULT_FIELDS).forEach(function (k) {
+              var f = DEFAULT_FIELDS[k];
+              if (!(f in defs)) return;
+              var oldDef = existing[k] || '', cur = r[f] || '';
+              if (cur === defs[f]) return;
+              if (overwrite || !cur || cur === oldDef) { r[f] = defs[f]; touched = true; }
+            });
+            if (touched) { r.updatedAt = now.stamp; changed.push(r); }
+          });
+          if (changed.length) env.store.putAttendanceMany(changed);
+          applied = changed.length;
+        }
+        return decorate(w, now.date, { applied: applied });
+      });
+    },
+
+    deleteWorkshop: function (req, env) {
+      return env.store.withLock(function () {
+        var w = mustGetWorkshop(env.store, req.id);
+        if (String(req.confirm || '') !== 'DELETE') fail('CONFIRM_REQUIRED');
+        var removed = env.store.deleteWorkshop(w.id);
+        return { deleted: w.id, rows: removed };
       });
     },
 
@@ -341,18 +405,22 @@ var NQMS = (function () {
         var rec = merge(existing ? merge({}, existing) : {
           id: env.uuid(), workshopId: w.id, source: 'admin', createdAt: now.stamp
         }, p);
+        // New walk-ins get the workshop-wide room / TA when the admin left those blank.
+        if (!existing) { var defs = workshopDefaults(w); Object.keys(defs).forEach(function (f) { if (!p[f]) rec[f] = defs[f]; }); }
         rec.date = d; rec.nameKey = key; rec.timeIn = tIn; rec.timeOut = tOut; rec.updatedAt = now.stamp;
-        env.store.putAttendance(rec);
+        var batch = [rec];
         if (toBool(input.applyToAllDays)) {
           var shared = ROOM_FIELDS.concat(['travelAuthority']);
           env.store.getAttendance(w.id, '').forEach(function (o) {
             if (o.nameKey !== key || o.id === rec.id) return;
             var changed = false;
             shared.forEach(function (f) { if ((o[f] || '') !== (rec[f] || '')) { o[f] = rec[f] || ''; changed = true; } });
-            if (changed) { o.updatedAt = now.stamp; env.store.putAttendance(o); }
+            if (changed) { o.updatedAt = now.stamp; batch.push(o); }
           });
         }
-        return rec;
+        env.store.putAttendanceMany(batch);
+        // Return the workshop's fresh rows so the admin page can redraw without another request.
+        return { entry: rec, rows: env.store.getAttendance(w.id, '') };
       });
     },
 
@@ -361,7 +429,7 @@ var NQMS = (function () {
         var rec = env.store.getAttendanceById(String(req.id || ''));
         if (!rec) fail('ENTRY_NOT_FOUND');
         env.store.deleteAttendance(rec.id);
-        return { deleted: rec.id };
+        return { deleted: rec.id, rows: env.store.getAttendance(rec.workshopId, '') };
       });
     }
   };
@@ -475,7 +543,7 @@ var NQMS = (function () {
 
   return {
     handle: handle, workshopDates: workshopDates, nameKey: nameKey, addDays: addDays,
-    isValidDate: isValidDate, LIMITS: LIMITS, DEFAULT_WINDOWS: DEFAULT_WINDOWS, windowAt: windowAt
+    isValidDate: isValidDate, LIMITS: LIMITS, yesNo: yesNo, DEFAULT_WINDOWS: DEFAULT_WINDOWS, windowAt: windowAt
   };
 })();
 

@@ -38,6 +38,7 @@
     TOO_MANY_DAYS: 'A workshop can run for up to 31 days.',
     INVALID_CONTACT: 'Contact number should be 11 digits, starting with 09.',
     CHECKOUT_BEFORE_CHECKIN: "Check-out can't be before check-in.",
+    CONFIRM_REQUIRED: 'Type DELETE to confirm.',
     TIMEOUT_BEFORE_TIMEIN: "Time out can't be earlier than time in.",
     DATE_OUTSIDE_WORKSHOP: 'That date is outside the workshop days.',
     DUPLICATE: "This person is already on this day's list. Edit their row instead.",
@@ -54,8 +55,15 @@
   function sessionGet(k) { try { return sessionStorage.getItem(k) || ''; } catch (e) { return ''; } }
   function sessionSet(k, v) { try { if (v) sessionStorage.setItem(k, v); else sessionStorage.removeItem(k); } catch (e) { /* private mode */ } }
 
+  var pending = 0;
+  function busyBar(delta) {
+    pending = Math.max(0, pending + delta);
+    document.body.classList.toggle('is-busy', pending > 0);
+  }
   function api(action, payload) {
+    busyBar(1);
     return NQMSApi.call(action, Object.assign({ passcode: state.pass }, payload || {})).then(function (res) {
+      busyBar(-1);
       if (!res.ok && (res.error.code === 'BAD_PASSCODE' || res.error.code === 'LOCKED') && action !== 'login') {
         signOut(msg(res.error.code));
       }
@@ -98,18 +106,20 @@
     var pass = $('#passcode').value.trim();
     if (!pass) { showError('login-error', 'Enter the passcode.'); return; }
     var btn = $('#login-btn'); btn.disabled = true; btn.textContent = 'Checking…';
-    NQMSApi.call('login', { passcode: pass }).then(function (res) {
+    // One request signs in and brings the workshops plus the last-opened workshop's list.
+    NQMSApi.call('bootstrap', { passcode: pass, include: sessionGet('nqms.admin.ws') }).then(function (res) {
       btn.disabled = false; btn.textContent = 'Sign in';
       if (!res.ok) { showError('login-error', msg(res.error.code)); return; }
       state.pass = pass; sessionSet(PASS_KEY, pass);
-      enterAdmin();
+      enterAdmin(res.data);
     });
   });
   $('#signout').addEventListener('click', function () { signOut(''); });
 
-  function enterAdmin() {
+  function enterAdmin(data) {
     $('#login-view').hidden = true; $('#admin-view').hidden = false; $('#signout').hidden = false; $('#topnav').hidden = false;
-    loadWorkshops().then(route);
+    applyBootstrap(data);
+    route();
   }
 
   /* ---------------- sections (#workshops, #calendar, #analytics) ---------------- */
@@ -132,16 +142,41 @@
   }
 
   /* ---------------- workshops ---------------- */
+  /** Workshops + the selected workshop's rows in one request. */
   function loadWorkshops(selectId) {
-    return api('listWorkshops').then(function (res) {
+    var id = selectId || (state.current && state.current.id) || sessionGet('nqms.admin.ws');
+    return api('bootstrap', { include: id }).then(function (res) {
       if (!res.ok) { U.toast(msg(res.error.code), true); return; }
-      state.workshops = res.data;
-      renderList();
-      var last = sessionGet('nqms.admin.ws');
-      var exists = function (x) { return x && res.data.some(function (w) { return w.id === x; }); };
-      var id = selectId || (state.current && state.current.id) || (exists(last) ? last : '') || (res.data[0] && res.data[0].id);
-      if (id) openWorkshop(id); else renderEmptyDetail();
+      applyBootstrap(res.data);
     });
+  }
+
+  function applyBootstrap(data) {
+    state.workshops = data.workshops;
+    var cur = data.current;
+    if (!cur) { state.current = null; state.rows = []; renderList(); renderEmptyDetail(); return; }
+    showRows(cur.workshop, cur.rows);
+  }
+
+  /** Puts a workshop and its rows on screen (used after every load and every change). */
+  function showRows(workshop, rows) {
+    var changed = !state.current || state.current.id !== workshop.id;
+    sessionSet('nqms.admin.ws', workshop.id);
+    var listed = state.workshops.filter(function (x) { return x.id === workshop.id; })[0];
+    var counts = {};
+    rows.forEach(function (r) { counts[r.date] = (counts[r.date] || 0) + 1; });
+    workshop = Object.assign({}, listed || {}, workshop, { counts: counts });
+    state.workshops = state.workshops.map(function (x) { return x.id === workshop.id ? workshop : x; });
+    if (!listed) state.workshops.unshift(workshop);
+    state.current = workshop;
+    state.rows = rows;
+    if (changed || state.current.dates.indexOf(state.day) < 0) {
+      var today = NQMSApi.manilaNow().date;
+      state.day = state.current.dates.indexOf(today) >= 0 ? today : state.current.dates[0];
+      state.filter = ''; state.page = 1;
+    }
+    renderList();
+    renderDetail();
   }
 
   function totalCount(w) {
@@ -199,19 +234,47 @@
         if (res.error.code === 'WORKSHOP_NOT_FOUND') { state.current = null; loadWorkshops(); }
         U.toast(msg(res.error.code), true); return;
       }
-      var changed = !state.current || state.current.id !== id;
-      sessionSet('nqms.admin.ws', id);
-      state.current = res.data.workshop;
-      state.rows = res.data.rows;
-      if (changed || state.current.dates.indexOf(state.day) < 0) {
-        var today = NQMSApi.manilaNow().date;
-        state.day = state.current.dates.indexOf(today) >= 0 ? today : state.current.dates[0];
-        state.filter = ''; state.page = 1;
-      }
-      renderList();
-      renderDetail();
+      showRows(res.data.workshop, res.data.rows);
     });
   }
+
+  function forEveryone(w) {
+    var parts = [];
+    if (w.accommodation && w.roomBy === 'admin') {
+      parts.push('Room: ' + (w.allRoom || 'not set'));
+      if (w.allCheckIn || w.allCheckOut) parts.push('Stay: ' + U.fmtShortDate(w.allCheckIn) + ' – ' + U.fmtShortDate(w.allCheckOut));
+    }
+    if (w.taBy === 'admin') parts.push('Travel Authority: ' + (w.allTA || 'not set'));
+    if (!parts.length) return null;
+    return h('p', { class: 'small for-all-line' }, h('strong', { text: 'For everyone (set by admin): ' }), parts.join(' · '), ' ',
+      h('button', { type: 'button', class: 'btn btn--ghost btn--sm', text: 'Change', onclick: function () { openWorkshopDialog(w); } }));
+  }
+
+  /* ---------------- delete workshop ---------------- */
+  var delDialog = $('#del-dialog');
+  function openDeleteDialog(w) {
+    var n = state.rows.length;
+    $('#del-what').textContent = 'Delete “' + w.title + '” (' + U.fmtRange(w.startDate, w.endDate) + ') and its ' + n + ' sign-in' + (n === 1 ? '' : 's') + '?';
+    $('#del-confirm').value = ''; $('#del-btn').disabled = true; showError('del-error', '');
+    delDialog.dataset.id = w.id;
+    delDialog.showModal();
+    $('#del-confirm').focus();
+  }
+  $('#del-confirm').addEventListener('input', function (e) { $('#del-btn').disabled = e.target.value.trim().toUpperCase() !== 'DELETE'; });
+  $('#del-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    if ($('#del-confirm').value.trim().toUpperCase() !== 'DELETE') return;
+    var id = delDialog.dataset.id, btn = $('#del-btn');
+    btn.disabled = true; btn.textContent = 'Deleting…';
+    api('deleteWorkshop', { id: id, confirm: 'DELETE' }).then(function (res) {
+      btn.textContent = 'Delete workshop';
+      if (!res.ok) { btn.disabled = false; showError('del-error', msg(res.error.code)); return; }
+      delDialog.close();
+      U.toast('Workshop deleted' + (res.data.rows ? ' with ' + res.data.rows + ' sign-ins.' : '.'));
+      state.current = null; sessionSet('nqms.admin.ws', '');
+      loadWorkshops('');
+    });
+  });
 
   function windowNow(w) {
     var now = NQMSApi.manilaNow();
@@ -312,11 +375,13 @@
           h('p', { class: 'small' }, 'Focal person: ', h('strong', { text: w.focalPerson || '—' }), ' · ', w.office || ''),
           h('p', { class: 'small' }, 'Form open: time in ', h('strong', { text: U.fmtTime(w.timeInStart) + '–' + U.fmtTime(w.timeInEnd) }),
             ' · time out ', h('strong', { text: U.fmtTime(w.timeOutStart) + '–' + U.fmtTime(w.timeOutEnd) }), windowNow(w)),
+          forEveryone(w),
           h('span', { class: 'tag tag--acc', text: w.accommodation ? 'With accommodation' : 'Without accommodation' }), ' ',
           w.status === 'closed' ? h('span', { class: 'tag tag--closed', text: 'Sign-in closed' }) : null),
         h('div', { class: 'toolbar' },
           h('button', { type: 'button', class: 'btn btn--sm', onclick: function () { openWorkshopDialog(w); } }, U.icon('edit'), 'Edit'),
-          h('button', { type: 'button', class: 'btn btn--sm', onclick: toggleStatus, text: w.status === 'closed' ? 'Reopen sign-in' : 'Close sign-in' })))
+          h('button', { type: 'button', class: 'btn btn--sm', onclick: toggleStatus, text: w.status === 'closed' ? 'Reopen sign-in' : 'Close sign-in' }),
+          h('button', { type: 'button', class: 'btn btn--sm btn--danger', onclick: function () { openDeleteDialog(w); }, text: 'Delete' })))
     );
     d.appendChild(head);
 
@@ -408,7 +473,7 @@
     var head = h('tr', {}, h('th', { text: '#' }), h('th', { text: 'Name' }), h('th', { text: 'Sex' }), h('th', { text: 'Contact' }),
       h('th', { text: 'Time in' }), h('th', { text: 'Time out' }),
       w.accommodation ? h('th', { text: 'Room' }) : null, w.accommodation ? h('th', { text: 'Stay' }) : null,
-      h('th', { text: 'TA No.' }), h('th', {}, h('span', { class: 'sr-only', text: 'Actions' })));
+      h('th', { text: 'TA' }), h('th', {}, h('span', { class: 'sr-only', text: 'Actions' })));
     var pages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
     if (state.page > pages) state.page = pages;
     var offset = (state.page - 1) * PAGE_SIZE;
@@ -426,8 +491,8 @@
           ? h('button', { type: 'button', class: 'btn btn--sm', 'aria-label': 'Assign a room to ' + U.fullName(r), text: 'Assign', onclick: function () { openEntryDialog(r, 'e-room'); } })
           : '—')) : null,
         w.accommodation ? h('td', { class: 'small', 'data-label': 'Stay', text: r.checkIn || r.checkOut ? U.fmtShortDate(r.checkIn) + ' – ' + U.fmtShortDate(r.checkOut) : '—' }) : null,
-        h('td', { 'data-label': 'TA No.' }, r.travelAuthority ? r.travelAuthority : (w.taBy === 'admin'
-          ? h('button', { type: 'button', class: 'btn btn--sm', 'aria-label': 'Add TA number for ' + U.fullName(r), text: 'Add', onclick: function () { openEntryDialog(r, 'e-travelAuthority'); } })
+        h('td', { 'data-label': 'Travel Authority' }, r.travelAuthority ? r.travelAuthority : (w.taBy === 'admin'
+          ? h('button', { type: 'button', class: 'btn btn--sm', 'aria-label': 'Set Travel Authority for ' + U.fullName(r), text: 'Set', onclick: function () { openEntryDialog(r, 'e-travelAuthority'); } })
           : '—')),
         h('td', { class: 'actions' },
           h('button', { type: 'button', class: 'btn btn--sm', 'aria-label': 'Edit ' + U.fullName(r), onclick: function () { openEntryDialog(r); }, text: 'Edit' }), ' ',
@@ -444,7 +509,7 @@
     api('markAccomplished', { workshopId: state.current.id, date: date, done: done }).then(function (res) {
       if (!res.ok) { U.toast(msg(res.error.code), true); return; }
       U.toast(done ? 'Marked as accomplished.' : 'Mark removed.');
-      loadWorkshops(state.current.id);
+      showRows(res.data, state.rows);
     });
   }
 
@@ -454,7 +519,7 @@
     api('saveWorkshop', { workshop: next }).then(function (res) {
       if (!res.ok) { U.toast(msg(res.error.code), true); return; }
       U.toast(next.status === 'closed' ? 'Sign-in closed. The form now shows a closed notice.' : 'Sign-in reopened.');
-      loadWorkshops(w.id);
+      showRows(res.data, state.rows);
     });
   }
 
@@ -478,7 +543,12 @@
     U.$all('input[name="ws-roomBy"]').forEach(function (r) { r.checked = r.value === (w ? w.roomBy : 'attendee'); });
     U.$all('input[name="ws-taBy"]').forEach(function (r) { r.checked = r.value === (w ? w.taBy : 'attendee'); });
     U.$all('input[name="ws-theme"]').forEach(function (r) { r.checked = r.value === (w && w.theme ? w.theme : 'auto'); });
-    syncRoomBy();
+    $('#ws-allCheckIn').value = w ? (w.allCheckIn || '') : '';
+    $('#ws-allCheckOut').value = w ? (w.allCheckOut || '') : '';
+    $('#ws-allRoom').value = w ? (w.allRoom || '') : '';
+    $('#ws-allTA').value = w ? (w.allTA || '') : '';
+    $('#ws-overwrite').checked = false;
+    $('#ws-overwrite-wrap').dataset.editing = w ? '1' : '';
     U.$all('input[name="ws-acc"]').forEach(function (r) { r.checked = r.value === String(w ? !!w.accommodation : false); });
     U.$all('input[name="ws-status"]').forEach(function (r) { r.checked = r.value === (w ? w.status : 'open'); });
     wsDialog.dataset.id = w ? w.id : '';
@@ -486,14 +556,20 @@
       showError('ws-error', '');
       $('#ws-error').appendChild(h('div', { class: 'notice notice--info', text: 'Sign-ins already exist. Changing the format or dates does not delete them, but rows outside the new dates will not appear on any sheet.' }));
     }
+    syncRoomBy();
     wsDialog.showModal();
     $('#ws-title').focus();
   }
   function syncRoomBy() {
-    var acc = (U.$('input[name="ws-acc"]:checked') || {}).value === 'true';
+    var val = function (n) { return (U.$('input[name="' + n + '"]:checked') || {}).value; };
+    var acc = val('ws-acc') === 'true';
     $('#ws-room-by').hidden = !acc;
+    var roomAdmin = acc && val('ws-roomBy') === 'admin', taAdmin = val('ws-taBy') === 'admin';
+    $('#ws-all-room').hidden = !roomAdmin;
+    $('#ws-all-ta').hidden = !taAdmin;
+    $('#ws-overwrite-wrap').hidden = !($('#ws-overwrite-wrap').dataset.editing && (roomAdmin || taAdmin));
   }
-  U.$all('input[name="ws-acc"]').forEach(function (r) { r.addEventListener('change', syncRoomBy); });
+  U.$all('input[name="ws-acc"], input[name="ws-roomBy"], input[name="ws-taBy"]').forEach(function (r) { r.addEventListener('change', syncRoomBy); });
 
   $('#ws-form').addEventListener('submit', function (e) {
     e.preventDefault();
@@ -506,20 +582,25 @@
       focalPerson: $('#ws-focal').value, office: $('#ws-office').value,
       roomBy: checked('ws-roomBy') || 'attendee', taBy: checked('ws-taBy') || 'attendee', theme: checked('ws-theme') || 'auto',
       timeInStart: $('#ws-inStart').value, timeInEnd: $('#ws-inEnd').value,
-      timeOutStart: $('#ws-outStart').value, timeOutEnd: $('#ws-outEnd').value
+      timeOutStart: $('#ws-outStart').value, timeOutEnd: $('#ws-outEnd').value,
+      allCheckIn: $('#ws-allCheckIn').value, allCheckOut: $('#ws-allCheckOut').value,
+      allRoom: $('#ws-allRoom').value, allTA: $('#ws-allTA').value
     };
     var btn = $('#ws-save'); btn.disabled = true; btn.textContent = 'Saving…';
-    api('saveWorkshop', { workshop: payload }).then(function (res) {
+    api('saveWorkshop', { workshop: payload, overwriteAll: $('#ws-overwrite').checked }).then(function (res) {
       btn.disabled = false; btn.textContent = 'Save workshop';
       if (!res.ok) {
         var map = { title: 'ws-title', venue: 'ws-venue', startDate: 'ws-start', endDate: 'ws-end', division: 'ws-division', focalPerson: 'ws-focal', office: 'ws-office',
-          timeInStart: 'ws-inStart', timeInEnd: 'ws-inEnd', timeOutStart: 'ws-outStart', timeOutEnd: 'ws-outEnd' };
+          timeInStart: 'ws-inStart', timeInEnd: 'ws-inEnd', timeOutStart: 'ws-outStart', timeOutEnd: 'ws-outEnd',
+          allCheckIn: 'ws-allCheckIn', allCheckOut: 'ws-allCheckOut', room: 'ws-allRoom' };
         if (!(res.error.field && markField(map[res.error.field], res.error.code))) showError('ws-error', msg(res.error.code));
         return;
       }
       wsDialog.close();
-      U.toast(payload.id ? 'Workshop updated.' : 'Workshop created. Share the QR code with attendees.');
-      loadWorkshops(res.data.id);
+      var applied = res.data.applied ? ' Applied to ' + res.data.applied + ' attendee row' + (res.data.applied === 1 ? '' : 's') + '.' : '';
+      U.toast(payload.id ? 'Workshop updated.' + applied : 'Workshop created. Share the QR code with attendees.');
+      if (payload.id && !res.data.applied) showRows(res.data, state.rows);
+      else loadWorkshops(res.data.id);
     });
   });
 
@@ -532,7 +613,8 @@
     state.editing = r;
     $('#entry-dialog-title').textContent = r ? 'Edit attendee' : 'Add walk-in';
     $('#entry-day').textContent = 'Day ' + (w.dates.indexOf(state.day) + 1) + ' · ' + U.fmtWeekday(state.day, 'en');
-    var defaults = { division: w.defaultDivision, checkIn: w.startDate, checkOut: w.endDate, timeIn: r ? '' : NQMSApi.manilaNow().time };
+    var defaults = { division: w.defaultDivision, checkIn: w.allCheckIn || w.startDate, checkOut: w.allCheckOut || w.endDate,
+      room: w.allRoom || '', travelAuthority: w.allTA || '', timeIn: r ? '' : NQMSApi.manilaNow().time };
     ENTRY_FIELDS.forEach(function (f) { $('#e-' + f).value = r ? (r[f] || '') : (defaults[f] || ''); });
     $('#e-acc').hidden = !w.accommodation;
     $('#e-apply').checked = true;
@@ -555,7 +637,7 @@
       }
       entryDialog.close();
       U.toast(state.editing ? 'Changes saved.' : 'Walk-in added.');
-      openWorkshop(state.current.id);
+      showRows(state.current, res.data.rows);
     });
   });
 
@@ -564,7 +646,7 @@
     api('deleteEntry', { id: r.id }).then(function (res) {
       if (!res.ok) { U.toast(msg(res.error.code), true); openWorkshop(state.current.id); return; }
       U.toast('Removed.');
-      openWorkshop(state.current.id);
+      showRows(state.current, res.data.rows);
     });
   }
 
@@ -662,6 +744,10 @@
   setAdminTheme(U.store(THEME_KEY) || 'auto');
   $('#new-ws').addEventListener('click', function () { openWorkshopDialog(null); });
   if (state.pass) {
-    NQMSApi.call('login', { passcode: state.pass }).then(function (res) { if (res.ok) enterAdmin(); else signOut(''); });
+    busyBar(1);
+    NQMSApi.call('bootstrap', { passcode: state.pass, include: sessionGet('nqms.admin.ws') }).then(function (res) {
+      busyBar(-1);
+      if (res.ok) enterAdmin(res.data); else signOut('');
+    });
   } else showLogin('');
 })();

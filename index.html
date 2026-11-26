@@ -14,6 +14,8 @@
   <link rel="icon" href="assets/logo-64.png" type="image/png">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <link rel="preload" href="fonts/montserrat-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preconnect" href="https://script.google.com">
+  <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
   <script src="js/theme-boot.js"></script>
   <link rel="stylesheet" href="css/app.css">
 </head>
@@ -26,10 +28,6 @@
         <div class="band__org" data-t="org">SDO Agusan del Norte</div>
       </div>
       <span class="band__spacer"></span>
-      <div class="lang" role="group" aria-label="Language / Wika">
-        <button type="button" data-lang="en" aria-pressed="true">EN</button>
-        <button type="button" data-lang="fil" aria-pressed="false">FIL</button>
-      </div>
     </div>
   </header>
   <div class="demo-note" id="demo-note" hidden></div>
@@ -49,18 +47,13 @@
         <p>Learning Resource Management Section · SDO Agusan del Norte</p>
       </div>
       <div class="site-foot__meta">
-        <span>Version 3.3 · © 2026</span>
+        <span>Version 3.4 · © 2026</span>
         <a href="privacy.html" data-t="privacyLink">Privacy notice</a>
       </div>
     </div>
   </footer>
 
   <script src="js/config.js"></script>
-  <script src="js/core.js"></script>
-  <script src="js/memory-store.js"></script>
-  <script src="js/common.js"></script>
-  <script src="js/api.js"></script>
-  <script src="locales/strings.js"></script>
-  <script src="js/form.js"></script>
+  <script src="js/form.bundle.js"></script>
 </body>
 </html>

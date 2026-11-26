@@ -37,6 +37,18 @@ var NQMSMemoryStore = function (persist) {
       return out;
     },
     putAttendance: function (a) { upsert(state.attendance, a); },
+    putAttendanceMany: function (list) {
+      var saveNow = save; save = function () {};
+      try { list.forEach(function (a) { upsert(state.attendance, a); }); } finally { save = saveNow; }
+      save();
+    },
+    deleteWorkshop: function (id) {
+      var before = state.attendance.length;
+      state.workshops = state.workshops.filter(function (w) { return w.id !== id; });
+      state.attendance = state.attendance.filter(function (r) { return r.workshopId !== id; });
+      save();
+      return before - state.attendance.length;
+    },
     deleteAttendance: function (id) {
       state.attendance = state.attendance.filter(function (r) { return r.id !== id; }); save();
     },

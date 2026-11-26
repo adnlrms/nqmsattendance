@@ -85,7 +85,7 @@
         <p>Learning Resource Management Section · SDO Agusan del Norte</p>
       </div>
       <div class="site-foot__meta">
-        <span>Version 3.3 · © 2026</span>
+        <span>Version 3.4 · © 2026</span>
         <a href="privacy.html" data-t="privacyLink">Privacy notice</a>
       </div>
     </div>
@@ -138,6 +138,14 @@
             <label><input type="radio" name="ws-roomBy" value="attendee" checked> Attendee, on the form</label>
             <label><input type="radio" name="ws-roomBy" value="admin"> Admin, on the roster</label>
           </div>
+          <div class="for-all" id="ws-all-room" hidden>
+            <p class="for-all__title">For all participants <span class="muted small">(enter once; you can still change one person on the roster)</span></p>
+            <div class="row row--2">
+              <div class="field"><label for="ws-allCheckIn">Check-in date</label><input type="date" id="ws-allCheckIn"></div>
+              <div class="field"><label for="ws-allCheckOut">Check-out date</label><input type="date" id="ws-allCheckOut"></div>
+            </div>
+            <div class="field"><label for="ws-allRoom">Room / accommodation</label><input type="text" id="ws-allRoom" maxlength="20" placeholder="e.g. Dorm B"></div>
+          </div>
         </fieldset>
         <fieldset class="field">
           <legend class="label">Travel Authority No. is filled in by</legend>
@@ -145,8 +153,15 @@
             <label><input type="radio" name="ws-taBy" value="attendee" checked> Attendee, on the form</label>
             <label><input type="radio" name="ws-taBy" value="admin"> Admin, on the roster</label>
           </div>
-          <span class="hint">Choose Admin to keep these off the attendee form. You enter them once per person; they carry over to every day.</span>
+          <div class="for-all" id="ws-all-ta" hidden>
+            <div class="field">
+              <label for="ws-allTA">Travel Authority for all participants</label>
+              <select id="ws-allTA"><option value="">Not set yet</option><option value="Yes">Yes</option><option value="No">No</option></select>
+            </div>
+          </div>
+          <span class="hint">Travel Authority is a Yes / No answer. Choose Admin to keep these questions off the attendee form; what you enter here goes to every participant, on every day.</span>
         </fieldset>
+        <label class="check" id="ws-overwrite-wrap" hidden><input type="checkbox" id="ws-overwrite"><span class="small">Also replace values I changed for individual people</span></label>
         <fieldset class="field">
           <legend class="label">Attendee form appearance</legend>
           <div class="choice choice--3">
@@ -189,7 +204,7 @@
         <div class="field"><label for="e-station">Station / School<span class="req" aria-hidden="true">*</span></label><input type="text" id="e-station" maxlength="120"></div>
         <div class="row row--2">
           <div class="field"><label for="e-contact">Contact number<span class="req" aria-hidden="true">*</span></label><input type="tel" id="e-contact" inputmode="numeric" maxlength="13"></div>
-          <div class="field"><label for="e-travelAuthority">Travel Authority No.</label><input type="text" id="e-travelAuthority" maxlength="40"></div>
+          <div class="field"><label for="e-travelAuthority">Travel Authority</label><select id="e-travelAuthority"><option value="">Not set</option><option value="Yes">Yes</option><option value="No">No</option></select></div>
         </div>
         <div class="row row--2">
           <div class="field"><label for="e-timeIn">Time in</label><input type="time" id="e-timeIn"></div>
@@ -201,7 +216,7 @@
             <div class="field"><label for="e-checkIn">Check-in date</label><input type="date" id="e-checkIn"></div>
             <div class="field"><label for="e-checkOut">Check-out date</label><input type="date" id="e-checkOut"></div>
           </div>
-          <div class="field"><label for="e-room">Room number</label><input type="text" id="e-room" maxlength="20"></div>
+          <div class="field"><label for="e-room">Room / accommodation</label><input type="text" id="e-room" maxlength="20"></div>
         </fieldset>
         <label class="check"><input type="checkbox" id="e-apply" checked><span class="small">Use this room assignment and TA No. for all of this person's days in the workshop</span></label>
       </div>
@@ -223,6 +238,25 @@
       <p class="muted">The NQMS Admin icon appears on your home screen and opens without the browser bars. Attendees don't need to install anything; they keep using the QR link.</p>
     </div>
     <div class="dlg__foot"><button type="button" class="btn btn--primary" data-close>OK</button></div>
+  </dialog>
+
+  <dialog id="del-dialog" aria-labelledby="del-title">
+    <form method="dialog" id="del-form" novalidate>
+      <div class="dlg__head dlg__head--danger"><h2 id="del-title">Delete workshop</h2><button class="icon-btn" type="button" data-close aria-label="Close"></button></div>
+      <div class="dlg__body">
+        <p id="del-what"></p>
+        <div class="notice notice--err">This removes the workshop and all of its sign-ins from the Google Sheet. It cannot be undone. Download the attendance sheets first if you still need them.</div>
+        <div class="field">
+          <label for="del-confirm">Type <strong>DELETE</strong> to confirm</label>
+          <input type="text" id="del-confirm" autocomplete="off" autocapitalize="characters" spellcheck="false">
+        </div>
+        <div id="del-error"></div>
+      </div>
+      <div class="dlg__foot">
+        <button type="button" class="btn" data-close>Cancel</button>
+        <button type="submit" class="btn btn--danger-solid" id="del-btn" disabled>Delete workshop</button>
+      </div>
+    </form>
   </dialog>
 
   <dialog id="lr-gen-dialog" aria-labelledby="lr-gen-title">
@@ -276,15 +310,6 @@
   <section class="poster" id="poster" aria-hidden="true"></section>
 
   <script src="js/config.js"></script>
-  <script src="js/core.js"></script>
-  <script src="js/memory-store.js"></script>
-  <script src="js/common.js"></script>
-  <script src="js/api.js"></script>
-  <script src="vendor/qrcode.js"></script>
-  <script src="js/docx-fill.js"></script>
-  <script src="js/admin.js"></script>
-  <script src="js/admin-views.js"></script>
-  <script src="js/lrito.js"></script>
-  <script src="js/install.js"></script>
+  <script src="js/admin.bundle.js"></script>
 </body>
 </html>
