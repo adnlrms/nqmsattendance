@@ -5,7 +5,7 @@
  *           Leave empty to use the address this site is opened from.
  */
 window.NQMS_CONFIG = {
-  API_URL: 'https://script.google.com/macros/s/AKfycbxoz5bGk7XMQcuPDuxivDkL14hpg3zJXLH_wR-vbH-QyjM98TrNNjiBx-XPh31spW4WiA/exec',
+  API_URL: 'https://script.google.com/macros/s/AKfycbzlZWTSrq5QSZZiLZvjq-F1qwSw1PIARvbu4QhOiTdj13iKlGqvtiBdR0uB8uz6Q6BlEQ/exec',
   FORM_URL: '',
   OFFICE: 'Schools Division of Agusan del Norte',
   PRIVACY_CONTACT: 'agusan.norte@deped.gov.ph'
