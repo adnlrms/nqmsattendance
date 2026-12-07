@@ -1,6 +1,6 @@
 /* Service worker for the installable admin app only (scope ./admin). The attendee form is not cached or controlled.
    Network first so updates show right away; the cached copy is used when offline. API calls to Google are never touched. */
-var CACHE = 'nqms-admin-v7';
+var CACHE = 'nqms-admin-3.6.0';
 var SHELL = [
   'admin.html', 'admin.webmanifest', 'css/app.css',
   'js/theme-boot.js', 'js/config.js', 'js/admin.bundle.js',
@@ -23,7 +23,7 @@ self.addEventListener('activate', function (e) {
 self.addEventListener('fetch', function (e) {
   var req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
-  e.respondWith(fetch(req).then(function (res) {
+  e.respondWith(fetch(req, { cache: 'no-cache' }).then(function (res) {
     if (res.ok) { var copy = res.clone(); caches.open(CACHE).then(function (c) { c.put(req, copy); }); }
     return res;
   }).catch(function () {
