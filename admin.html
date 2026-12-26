@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="fonts">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -16,7 +16,7 @@
   <meta name="apple-mobile-web-app-title" content="NQMS Admin">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <script src="js/theme-boot.js?v=ad802b41"></script>
-  <link rel="stylesheet" href="css/app.css?v=0467f65b">
+  <link rel="stylesheet" href="css/app.css?v=f7c65a4f">
 </head>
 <body>
   <header class="band">
@@ -29,17 +29,24 @@
       <span class="band__spacer"></span>
       <nav class="topnav" id="topnav" aria-label="Admin sections" hidden>
         <a href="#workshops" data-view="workshops">Workshops</a>
-        <a href="#calendar" data-view="calendar">Calendar &amp; history</a>
+        <a href="#calendar" data-view="calendar" aria-label="Calendar &amp; history"><span class="nav-long">Calendar &amp; history</span><span class="nav-short">Calendar</span></a>
         <a href="#analytics" data-view="analytics">Analytics</a>
         <a href="#lrito" data-view="lrito" title="Liquidation Report Image Template Organizer">LRITO</a>
       </nav>
-      <div class="theme-switch" role="group" aria-label="Appearance" id="theme-switch">
-        <button type="button" data-theme-set="auto" aria-pressed="true" title="Follow this device"><span class="sr-only">Auto</span></button>
-        <button type="button" data-theme-set="light" aria-pressed="false" title="Light"><span class="sr-only">Light</span></button>
-        <button type="button" data-theme-set="dark" aria-pressed="false" title="Dark"><span class="sr-only">Dark</span></button>
-      </div>
-      <button type="button" class="btn btn--sm btn--onband" id="install-btn" hidden>Install app</button>
-      <button type="button" class="btn btn--sm btn--onband" id="signout" hidden>Sign out</button>
+      <details class="menu" id="options">
+        <summary class="menu__band" id="options-btn"><span>Options</span></summary>
+        <div class="menu__pop">
+          <div class="menu__label" id="theme-label">Appearance</div>
+          <div class="theme-switch" role="group" aria-labelledby="theme-label" id="theme-switch">
+            <button type="button" data-theme-set="auto" aria-pressed="true" title="Follow this device">Auto</button>
+            <button type="button" data-theme-set="light" aria-pressed="false">Light</button>
+            <button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
+          </div>
+          <button type="button" class="menu__item" id="install-btn" hidden>Install app</button>
+          <button type="button" class="menu__item" id="signout" hidden>Sign out</button>
+          <p class="menu__info" id="sys-info" hidden></p>
+        </div>
+      </details>
     </div>
   </header>
   <div class="demo-note" id="demo-note" hidden>Demo mode: data is saved only in this browser. Passcode: <strong>demo</strong>. Connect the Google Sheet to go live (admin guide, step 3).</div>
@@ -61,11 +68,12 @@
 
     <div class="admin" id="admin-view" hidden>
       <div class="admin-grid" id="view-workshops">
-        <aside>
+        <aside id="ws-aside" class="ws-aside">
           <div class="panel__head">
             <h2>Workshops</h2>
             <button type="button" class="btn btn--sm btn--primary" id="new-ws">New workshop</button>
           </div>
+          <button type="button" class="ws-toggle" id="ws-toggle" aria-controls="ws-list" aria-expanded="true"><span>Hide list</span></button>
           <ul class="ws-list" id="ws-list"></ul>
         </aside>
         <section id="detail" aria-live="polite"></section>
@@ -85,7 +93,7 @@
         <p>Learning Resource Management Section · SDO Agusan del Norte</p>
       </div>
       <div class="site-foot__meta">
-        <span>Version 3.8 · © 2026</span>
+        <span>Version 5.0 · © 2026</span>
         <a href="privacy.html" data-t="privacyLink">Privacy notice</a>
       </div>
     </div>
@@ -96,6 +104,7 @@
       <div class="dlg__head"><h2 id="ws-dialog-title">New workshop</h2><button class="icon-btn" type="button" data-close aria-label="Close"></button></div>
       <div class="dlg__body">
         <div id="ws-error"></div>
+        <label class="check" id="ws-copylist-wrap" hidden><input type="checkbox" id="ws-copylist" checked><span id="ws-copylist-text">Also copy the participant list</span></label>
         <div class="field"><label for="ws-title">Activity title<span class="req" aria-hidden="true">*</span></label><input type="text" id="ws-title" maxlength="200" required></div>
         <div class="field"><label for="ws-venue">Venue<span class="req" aria-hidden="true">*</span></label><input type="text" id="ws-venue" maxlength="200" required></div>
         <div class="row row--2">
@@ -227,6 +236,45 @@
     </form>
   </dialog>
 
+  <dialog id="ex-dialog" aria-labelledby="ex-title">
+    <form method="dialog" id="ex-form" novalidate>
+      <div class="dlg__head"><h2 id="ex-title">Expected participants</h2><button class="icon-btn" type="button" data-close aria-label="Close"></button></div>
+      <div class="dlg__body">
+        <div id="ex-error"></div>
+        <div class="field">
+          <label for="ex-text">Paste the names, one person per line</label>
+          <span class="hint" id="ex-hint">Copy the rows from Excel or Google Sheets, or type them as: Garcia, Liza M., Tubay CES, 09170001111. Only the name is required.</span>
+          <textarea id="ex-text" class="paste" rows="10" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="ex-hint ex-preview" wrap="off"></textarea>
+        </div>
+        <div id="ex-preview" role="status"></div>
+        <label class="check"><input type="checkbox" id="ex-pick" checked><span>Let attendees pick their name on the form<span class="hint">While sign-in is open, anyone with the link can see the names and schools. Contact numbers are never shown.</span></span></label>
+      </div>
+      <div class="dlg__foot">
+        <button type="button" class="btn" data-close>Cancel</button>
+        <button type="submit" class="btn btn--primary" id="ex-save">Save list</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="sc-dialog" aria-labelledby="sc-title">
+    <form method="dialog" id="sc-form" novalidate>
+      <div class="dlg__head"><h2 id="sc-title">School list</h2><button class="icon-btn" type="button" data-close aria-label="Close"></button></div>
+      <div class="dlg__body">
+        <div id="sc-error"></div>
+        <div class="field">
+          <label for="sc-text">Paste the schools, one per line</label>
+          <span class="hint" id="sc-hint">Columns: School, District, and optionally Also written as (separate spellings with a semicolon). Copy them from Excel or Google Sheets.</span>
+          <textarea id="sc-text" class="paste" rows="12" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="sc-hint sc-preview" wrap="off"></textarea>
+        </div>
+        <div id="sc-preview" role="status"></div>
+      </div>
+      <div class="dlg__foot">
+        <button type="button" class="btn" data-close>Cancel</button>
+        <button type="submit" class="btn btn--primary" id="sc-save">Save schools</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="install-dialog" aria-labelledby="install-title">
     <div class="dlg__head"><h2 id="install-title">Install on this iPhone or iPad</h2><button class="icon-btn" type="button" data-close aria-label="Close"></button></div>
     <div class="dlg__body install-help">
@@ -311,6 +359,6 @@
   <section class="poster" id="poster" aria-hidden="true"></section>
 
   <script src="js/config.js?v=c2db3e15"></script>
-  <script src="js/admin.bundle.js?v=75606016"></script>
+  <script src="js/admin.bundle.js?v=0db5ebab"></script>
 </body>
 </html>
