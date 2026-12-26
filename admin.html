@@ -16,7 +16,7 @@
   <meta name="apple-mobile-web-app-title" content="NQMS Admin">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <script src="js/theme-boot.js?v=ad802b41"></script>
-  <link rel="stylesheet" href="css/app.css?v=f7c65a4f">
+  <link rel="stylesheet" href="css/app.css?v=fced9fa5">
 </head>
 <body>
   <header class="band">
@@ -28,8 +28,9 @@
       </div>
       <span class="band__spacer"></span>
       <nav class="topnav" id="topnav" aria-label="Admin sections" hidden>
-        <a href="#workshops" data-view="workshops">Workshops</a>
-        <a href="#calendar" data-view="calendar" aria-label="Calendar &amp; history"><span class="nav-long">Calendar &amp; history</span><span class="nav-short">Calendar</span></a>
+        <a href="#dashboard" data-view="dashboard">Dashboard</a>
+        <a href="#calendar" data-view="calendar">Calendar</a>
+        <a href="#archive" data-view="archive">Archive</a>
         <a href="#analytics" data-view="analytics">Analytics</a>
         <a href="#lrito" data-view="lrito" title="Liquidation Report Image Template Organizer">LRITO</a>
       </nav>
@@ -67,17 +68,9 @@
     </section>
 
     <div class="admin" id="admin-view" hidden>
-      <div class="admin-grid" id="view-workshops">
-        <aside id="ws-aside" class="ws-aside">
-          <div class="panel__head">
-            <h2>Workshops</h2>
-            <button type="button" class="btn btn--sm btn--primary" id="new-ws">New workshop</button>
-          </div>
-          <button type="button" class="ws-toggle" id="ws-toggle" aria-controls="ws-list" aria-expanded="true"><span>Hide list</span></button>
-          <ul class="ws-list" id="ws-list"></ul>
-        </aside>
-        <section id="detail" aria-live="polite"></section>
-      </div>
+      <section id="view-dashboard" aria-label="Dashboard"></section>
+      <section id="view-workshop" hidden aria-label="Workshop"><div id="detail"></div></section>
+      <section id="view-archive" hidden></section>
       <section id="view-calendar" hidden></section>
       <section id="view-analytics" hidden></section>
       <section id="view-lrito" hidden aria-labelledby="lrito-title"></section>
@@ -93,7 +86,7 @@
         <p>Learning Resource Management Section · SDO Agusan del Norte</p>
       </div>
       <div class="site-foot__meta">
-        <span>Version 5.0 · © 2026</span>
+        <span>Version 6.0 · © 2026</span>
         <a href="privacy.html" data-t="privacyLink">Privacy notice</a>
       </div>
     </div>
@@ -359,6 +352,6 @@
   <section class="poster" id="poster" aria-hidden="true"></section>
 
   <script src="js/config.js?v=c2db3e15"></script>
-  <script src="js/admin.bundle.js?v=0db5ebab"></script>
+  <script src="js/admin.bundle.js?v=4723e9b6"></script>
 </body>
 </html>
